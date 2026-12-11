@@ -1,0 +1,96 @@
+# Tests Playwright de Mes tâches.
+# - push / pull request / nuit : lint, TypeScript et tous les tests sur la dernière version de l'app
+#   (branche main de mes-taches-app, servie en local).
+# - workflow_dispatch avec base_url : tous les tests sur le site déployé. C'est ce que lance
+#   le pipeline de mes-taches-app juste après chaque déploiement.
+# Dépôt de l'app : variable APP_REPO (owner/nom), sinon <même propriétaire>/mes-taches-app.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *"   # régression nocturne (UTC)
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "URL à tester (vide = app servie en local depuis mes-taches-app)"
+        required: false
+        default: ""
+      app_sha:
+        description: "Commit de l'app déployée (pour le rapport)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}-${{ inputs.base_url || 'local' }}
+  cancel-in-progress: false
+
+env:
+  APP_REPO: ${{ vars.APP_REPO || format('{0}/mes-taches-app', github.repository_owner) }}
+  BASE_URL: ${{ inputs.base_url }}
+
+jobs:
+  tests:
+    name: ${{ inputs.base_url && 'Tests sur le site déployé' || 'Lint, TypeScript et tests Playwright' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer les tests
+        uses: actions/checkout@v4
+        with:
+          path: tests
+
+      - name: Récupérer l'app (seulement sans base_url)
+        if: ${{ !inputs.base_url }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.APP_REPO }}
+          path: app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: Installer les dépendances
+        working-directory: tests
+        run: npm ci
+
+      - name: Installer Chromium
+        working-directory: tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Lint
+        working-directory: tests
+        run: npm run lint
+
+      - name: TypeScript
+        working-directory: tests
+        run: npm run typecheck
+
+      - name: Tests (tous)
+        working-directory: tests
+        run: |
+          if [ -n "$BASE_URL" ]; then echo "Cible : $BASE_URL"; else echo "Cible : app servie en local"; fi
+          npx playwright test
+        env:
+          CI: "true"
+          TEST_ENV: ${{ inputs.base_url && 'production' || 'ci' }}
+          APP_DIR: ${{ github.workspace }}/app
+          APP_SHA: ${{ inputs.app_sha }}
+
+      - name: Rapport Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-playwright
+          path: |
+            tests/playwright-report/
+            tests/results/
+          retention-days: 14
