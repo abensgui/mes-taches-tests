@@ -67,7 +67,7 @@ Tags : `@smoke` (ajouter, terminer, supprimer), `@regression`, `@a11y`, `@US-01`
 ## Pipelines
 
 - **Ici (`tests.yml`)** : à chaque push ou pull request sur ce dépôt, et chaque nuit, contre la dernière version de l'app servie en local.
-- **Après chaque déploiement** : le pipeline de mes-taches-app lance ce workflow (« Run workflow » avec `base_url` = site déployé) ; tous les tests tournent sur le site publié.
+- **Après chaque déploiement** : le pipeline de mes-taches-app récupère ce dépôt et lance tous les tests sur le site publié (`BASE_URL`).
 - **Avant chaque déploiement** : le pipeline de mes-taches-app récupère ce dépôt et lance les tests sur la nouvelle version ; le déploiement n'a lieu que s'ils passent.
 - **À la main** : onglet Actions › Tests › Run workflow (laisser `base_url` vide pour l'app locale, ou mettre une URL).
 
