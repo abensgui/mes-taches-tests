@@ -1,74 +1,59 @@
-# Mes tâches — tests automatisés (Playwright)
+# Tableau des tâches QA — tests automatisés (Cucumber + Playwright, rapport Allure)
 
-Tests E2E de l'application **mes-taches-app**, en TypeScript avec Playwright.
+Tests E2E de l'application **mes-taches-app**, écrits en **Gherkin (Cucumber)** en français et exécutés par Playwright via [playwright-bdd](https://github.com/vitalets/playwright-bdd). Rapport **Allure**.
 
 ## Contenu
 
 ```
-playwright.config.ts         Une seule config : BASE_URL ou APP_DIR choisit la cible
-fixtures/index.ts            test, expect, page ouverte, contrôle d'accessibilité (axe-core)
-pages/TachesPage.ts          Page object
-data/taches.ts               Données synthétiques (préfixe e2e-)
-tests/taches/                ajouter-tache.spec.ts (7 tests), gerer-taches.spec.ts (7 tests)
-.github/workflows/tests.yml  Lint, TypeScript et tests sur la dernière version de l'app
+features/                    Scénarios Gherkin (# language: fr)
+  connexion.feature          US-01 Compte QA et connexion (17 scénarios)
+  taches.feature             US-02 Tâches sur le tableau (15 scénarios)
+  commentaires.feature       US-03 Commentaires (5 scénarios)
+steps/tableau.steps.ts       Définitions des étapes (Étant donné / Quand / Alors)
+pages/                       Page objects : ConnexionPage, TableauPage
+fixtures/index.ts            Fixtures (page objects, données, axe-core) + Given/When/Then
+playwright.config.ts         Config : BASE_URL ou APP_DIR choisit la cible ; reporters list, html, allure
+allurerc.mjs                 Config du rapport Allure 3
+.github/workflows/tests.yml  Lint, TypeScript, scénarios, rapport Allure publié sur GitHub Pages
 ```
 
-## Cible des tests
-
-| Variable | Effet |
-|---|---|
-| aucune | Playwright démarre l'app depuis le dossier voisin `../mes-taches-app` |
-| `APP_DIR=<chemin>` | Playwright démarre l'app depuis ce dossier |
-| `BASE_URL=<url>` | Les tests visent cette URL (ex. le site déployé), sans démarrer de serveur |
+`.features-gen/` (généré par `bddgen`), `allure-results/` et `allure-report/` ne sont pas versionnés.
 
 ## Lancer en local
 
-Les deux dépôts côte à côte :
-
-```
-mes-taches-app/
-mes-taches-tests/
-```
+Les deux dépôts côte à côte (`mes-taches-app/` et `mes-taches-tests/`), puis :
 
 ```bash
 cd mes-taches-tests
 npm ci
 npx playwright install chromium
 npm run lint && npm run typecheck
-npx playwright test
-npx playwright test --grep @smoke
+npm test                     # bddgen + tous les scénarios
+npm run test:smoke           # @smoke seulement
+npm run allure:generate      # rapport dans allure-report/
+npm run allure:open          # ouvre le rapport
 ```
 
-## User stories et règles couvertes
+| Variable | Effet |
+|---|---|
+| aucune | Playwright démarre l'app depuis `../mes-taches-app` |
+| `APP_DIR=<chemin>` | Playwright démarre l'app depuis ce dossier |
+| `BASE_URL=<url>` | Les scénarios visent cette URL (ex. le site déployé) |
 
-**US-01 Ajouter une tâche**
+## Règles couvertes
 
-| # | Règle | Tests |
-|---|---|---|
-| R1 | « Ajouter » ou Entrée ajoute la tâche et vide le champ | ajoute une tâche… avec le bouton Ajouter ; …avec la touche Entrée |
-| R2 | Tâche vide refusée : « Saisis une tâche avant de l'ajouter. » | refuse une tâche vide avec un message |
-| R3 | Espaces au début et à la fin retirés | retire les espaces au début et à la fin du texte |
-| R4 | 80 caractères maximum : « La tâche ne doit pas dépasser 80 caractères. » | accepte… 80 caractères ; refuse… 81 caractères |
-| R5 | Le message d'erreur disparaît après un ajout valide | efface le message d'erreur après un ajout valide |
+**US-01 Compte et connexion** — créer un compte connecte directement ; connexion avec un compte existant, insensible aux majuscules ; session gardée après rechargement ; déconnexion ; compte inconnu refusé ; nom déjà pris refusé (majuscules comprises) ; nom de 3 à 20 caractères (lettres, chiffres, `.`, `-`, `_`), espaces autour retirés.
 
-**US-02 Gérer mes tâches**
+**US-02 Tâches** — une tâche a un titre (80 caractères max), une date de début et une date de fin (fin après début), elle est signée par son auteur ; elle arrive dans « En cours » ; tout le monde voit toutes les tâches et peut passer une tâche en « Terminée » ou la remettre « En cours » ; seul l'auteur peut la supprimer ; tri par date de début ; données gardées après rechargement ; titre HTML affiché comme du texte ; 0 violation d'accessibilité critique ou sérieuse.
 
-| # | Règle | Tests |
-|---|---|---|
-| R6 | Cocher marque la tâche terminée | marque une tâche comme terminée |
-| R7 | « Supprimer » retire seulement la tâche choisie | supprime une tâche de la liste |
-| R8 | Compteur « Aucune tâche à faire » / « 1 tâche à faire » / « N tâches à faire » | affiche le nombre de tâches à faire… |
-| R9 | Filtres « Toutes », « À faire », « Terminées » | montre seulement les tâches à faire… ; …terminées |
-| R10 | Tâches et état gardés après rechargement | garde les tâches et leur état après un rechargement |
-| R11 | 0 violation d'accessibilité critique ou sérieuse (WCAG 2.1 AA) | ne présente aucune violation d'accessibilité… |
+**US-03 Commentaires** — tout QA peut commenter toute tâche (même terminée) ; le commentaire est signé ; ordre d'ajout conservé ; commentaire vide ignoré ; gardés après rechargement.
 
-Tags : `@smoke` (ajouter, terminer, supprimer), `@regression`, `@a11y`, `@US-01`, `@US-02`.
+Tags : `@smoke`, `@regression`, `@a11y`, `@US-01`, `@US-02`, `@US-03`.
 
 ## Pipelines
 
-- **Ici (`tests.yml`)** : à chaque push ou pull request sur ce dépôt, et chaque nuit, contre la dernière version de l'app servie en local.
-- **Après chaque déploiement** : le pipeline de mes-taches-app récupère ce dépôt et lance tous les tests sur le site publié (`BASE_URL`).
-- **Avant chaque déploiement** : le pipeline de mes-taches-app récupère ce dépôt et lance les tests sur la nouvelle version ; le déploiement n'a lieu que s'ils passent.
-- **À la main** : onglet Actions › Tests › Run workflow (laisser `base_url` vide pour l'app locale, ou mettre une URL).
+- **Ici (`tests.yml`)** : à chaque push ou pull request, et chaque nuit, contre la dernière version de l'app. Le rapport Allure est en artefact (`rapports`) et, sur `main`, publié sur le GitHub Pages de ce dépôt.
+- **Dans mes-taches-app** : avant chaque déploiement (sur la nouvelle version) et après (sur le site publié), avec le rapport Allure en artefact.
+- **À la main** : onglet Actions › Tests › Run workflow (`base_url` vide = app locale, ou une URL).
 
 Le dépôt de l'app par défaut est `<même propriétaire>/mes-taches-app` (sinon, variable de dépôt `APP_REPO`).

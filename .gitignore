@@ -6,3 +6,7 @@ blob-report/
 .env
 .env.*
 *.log
+.features-gen/
+allure-results/
+allure-report/
+allure-history.jsonl

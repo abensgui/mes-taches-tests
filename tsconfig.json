@@ -9,5 +9,5 @@
     "types": ["node"]
   },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "playwright-report", "test-results", "results"]
+  "exclude": ["node_modules", "playwright-report", "test-results", "results", ".features-gen", "allure-report", "allure-results"]
 }

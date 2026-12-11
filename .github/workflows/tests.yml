@@ -1,8 +1,8 @@
-# Tests Playwright de Mes tâches.
-# - push / pull request / nuit : lint, TypeScript et tous les tests sur la dernière version de l'app
+# Scénarios Cucumber (Gherkin + Playwright via playwright-bdd) du Tableau des tâches QA, rapport Allure.
+# - push / pull request / nuit : lint, TypeScript et tous les scénarios sur la dernière version de l'app
 #   (branche main de mes-taches-app, servie en local).
-# - workflow_dispatch avec base_url : tous les tests sur le site déployé. C'est ce que lance
-#   le pipeline de mes-taches-app juste après chaque déploiement.
+# - workflow_dispatch avec base_url : tous les scénarios sur une URL (ex. le site déployé).
+# - Rapport Allure : en artefact à chaque run, et publié sur GitHub Pages de ce dépôt (hors pull request).
 # Dépôt de l'app : variable APP_REPO (owner/nom), sinon <même propriétaire>/mes-taches-app.
 name: Tests
 
@@ -18,16 +18,12 @@ on:
         description: "URL à tester (vide = app servie en local depuis mes-taches-app)"
         required: false
         default: ""
-      app_sha:
-        description: "Commit de l'app déployée (pour le rapport)"
-        required: false
-        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}-${{ inputs.base_url || 'local' }}
+  group: tests-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -36,7 +32,7 @@ env:
 
 jobs:
   tests:
-    name: ${{ inputs.base_url && 'Tests sur le site déployé' || 'Lint, TypeScript et tests Playwright' }}
+    name: ${{ inputs.base_url && 'Scénarios sur une URL' || 'Lint, TypeScript et scénarios Cucumber' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -74,23 +70,54 @@ jobs:
         working-directory: tests
         run: npm run typecheck
 
-      - name: Tests (tous)
+      - name: Générer les tests depuis les features (bddgen)
+        working-directory: tests
+        run: npx bddgen
+
+      - name: Scénarios Cucumber (tous)
         working-directory: tests
         run: |
           if [ -n "$BASE_URL" ]; then echo "Cible : $BASE_URL"; else echo "Cible : app servie en local"; fi
           npx playwright test
         env:
           CI: "true"
-          TEST_ENV: ${{ inputs.base_url && 'production' || 'ci' }}
+          TEST_ENV: ${{ inputs.base_url && 'url' || 'ci' }}
           APP_DIR: ${{ github.workspace }}/app
-          APP_SHA: ${{ inputs.app_sha }}
 
-      - name: Rapport Playwright
+      - name: Générer le rapport Allure
+        if: ${{ !cancelled() }}
+        working-directory: tests
+        run: npx allure generate allure-results --clean
+
+      - name: Rapports Allure et Playwright (artefact)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: rapport-playwright
+          name: rapports
           path: |
+            tests/allure-report/
             tests/playwright-report/
             tests/results/
           retention-days: 14
+
+      - name: Préparer la publication du rapport Allure
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: tests/allure-report
+
+  publier-allure:
+    name: Publier le rapport Allure (GitHub Pages)
+    needs: tests
+    # Publié même si des scénarios échouent : c'est là qu'on lit les échecs.
+    if: ${{ !cancelled() && needs.tests.result != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publication.outputs.page_url }}
+    steps:
+      - id: publication
+        uses: actions/deploy-pages@v4
